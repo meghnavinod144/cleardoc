@@ -1,6 +1,6 @@
 """The eval runner must be honest about what it measured."""
 
-from evals.run_evals import score, summarize
+from evals.run_evals import ask_all, score, summarize
 
 CASE = {"id": "a", "question": "How many units?", "required_facts": ["412"]}
 CHUNKS = [{"text": "Units Consumed 412 kWh", "position": 0}]
@@ -29,3 +29,29 @@ def test_unanswered_question_is_not_right_or_wrong():
     assert summary["answer_score"] == "1/1"
     assert summary["not_run"] == 1
     assert summary["complete"] is False
+
+
+def test_gives_up_when_the_service_is_down():
+    asked = []
+
+    def ask(case):
+        asked.append(case["id"])
+        return {"id": case["id"], "status": "not run", "error": "busy"}
+
+    results = ask_all([{"id": str(n)} for n in range(10)], ask)
+    assert len(asked) == 3
+    assert len(results) == 10
+    assert all(r["status"] == "not run" for r in results)
+
+
+def test_one_busy_moment_is_retried_at_the_end():
+    asked = []
+
+    def ask(case):
+        asked.append(case["id"])
+        ok = case["id"] != "b" or asked.count("b") == 2
+        return {"id": case["id"], "status": "answered" if ok else "not run"}
+
+    results = ask_all([{"id": "a"}, {"id": "b"}, {"id": "c"}], ask)
+    assert asked == ["a", "b", "c", "b"]
+    assert all(r["status"] == "answered" for r in results)

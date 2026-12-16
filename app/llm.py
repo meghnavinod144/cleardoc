@@ -51,9 +51,13 @@ def post_json(url: str, payload: dict, headers: dict, timeout: int = 60) -> dict
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            detail = error.read().decode(errors="replace")[:300]
-            failure = ProviderError(f"HTTP {error.code}: {detail}", error.code)
-            if error.code not in BUSY:
+            body = error.read().decode(errors="replace")
+            # Google names the limit that was hit. A daily one will not
+            # clear in a minute, so waiting and asking again is pointless.
+            used_up = error.code == 429 and "PerDay" in body
+            reason = "daily limit used up" if used_up else body[:300]
+            failure = ProviderError(f"HTTP {error.code}: {reason}", error.code)
+            if used_up or error.code not in BUSY:
                 raise failure from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             failure = ProviderError(f"network problem: {error}")
@@ -99,7 +103,7 @@ class GeminiProvider:
 
     def __init__(self, api_key: str):
         self.api_key = api_key
-        self.model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+        self.model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     def _discover_model(self) -> str:
         """Ask Google which models THIS key can use, pick a flash one.

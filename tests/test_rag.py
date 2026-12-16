@@ -21,7 +21,8 @@ class FakeGoogle:
     def __call__(self, request, timeout=None):
         if self.failures:
             code = self.failures.pop(0)
-            raise urllib.error.HTTPError(request.full_url, code, "no", {}, io.BytesIO(b"busy"))
+            code, text = code if isinstance(code, tuple) else (code, b"busy")
+            raise urllib.error.HTTPError(request.full_url, code, "no", {}, io.BytesIO(text))
         texts = [r["content"]["parts"][0]["text"] for r in json.loads(request.data)["requests"]]
         self.sent += texts
         vectors = [[2.0, 0.0] if ("kWh" in t or "power" in t) else [0.0, 2.0] for t in texts]
@@ -86,6 +87,14 @@ def test_vectors_from_different_embedders_are_never_compared(google):
 def test_busy_service_is_asked_again(google):
     google(failures=[429, 503])
     assert {c["embedder"] for c in stored()} == {"gemini-embedding-2/768"}
+
+
+def test_a_used_up_daily_limit_is_not_asked_again(google):
+    body = b'{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}'
+    fake = google(failures=[(429, body), 429])
+    with pytest.raises(llm.ProviderError, match="daily limit used up"):
+        rag.get_embedder().embed_documents(["x"])
+    assert fake.failures == [429]  # asked once only
 
 
 def test_a_real_refusal_is_not_repeated(google):

@@ -37,7 +37,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 # Patient waits: nobody is sitting in front of an eval run.
-os.environ.setdefault("CLEARDOC_RETRY_WAITS", "20,45,70")
+os.environ.setdefault("CLEARDOC_RETRY_WAITS", "15,40")
 
 from app.database import SessionLocal  # noqa: E402
 from app.llm import get_llm  # noqa: E402
@@ -102,6 +102,26 @@ def summarize(results: list[dict], provider: str, stamp: str) -> dict:
     }
 
 
+def ask_all(cases: list[dict], ask, give_up_after: int = 3) -> list[dict]:
+    """Ask every question, then retry the unanswered ones once.
+
+    Several failures in a row mean the AI service is not available, so
+    stop there instead of waiting on every remaining question.
+    """
+    results = {c["id"]: {"id": c["id"], "status": "not run", "error": "not asked"} for c in cases}
+    failures = 0
+    for case in cases + cases:
+        if results[case["id"]]["status"] == "answered":
+            continue
+        result = results[case["id"]] = ask(case)
+        print(f"{case['id']}: {result['status']} {result.get('error', '')}", flush=True)
+        failures = failures + 1 if result["status"] == "not run" else 0
+        if failures == give_up_after:
+            print("The AI service is not available. Stopping early.", flush=True)
+            break
+    return list(results.values())
+
+
 def run() -> dict:
     # raise_server_exceptions=False: a 500 from the app becomes a response
     # we can record, never a crash of the eval run itself.
@@ -150,12 +170,7 @@ def run() -> dict:
             raise RuntimeError(f"{case['id']}: HTTP {response.status_code} {response.text[:200]}")
         return score(case, response.json(), chunks[case["document"]])
 
-    results = {case["id"]: ask(case) for case in cases}
-    for case in cases:  # one more try for questions nobody answered
-        if results[case["id"]]["status"] == "not run":
-            results[case["id"]] = ask(case)
-
-    summary = summarize(list(results.values()), provider, stamp)
+    summary = summarize(ask_all(cases, ask), provider, stamp)
     out_dir = Path("evals/results")
     out_dir.mkdir(exist_ok=True)
     (out_dir / f"run_{stamp}.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
