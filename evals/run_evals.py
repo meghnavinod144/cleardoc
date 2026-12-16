@@ -165,7 +165,7 @@ def run() -> dict:
             json={"question": case["question"]},
         )
         if response.status_code == 502:  # the AI service failed, not ClearDoc
-            return {"id": case["id"], "status": "not run", "error": response.text[:200]}
+            return {"id": case["id"], "status": "not run", "error": response.text[:400]}
         if response.status_code != 200:  # our own fault: never excuse it
             raise RuntimeError(f"{case['id']}: HTTP {response.status_code} {response.text[:200]}")
         return score(case, response.json(), chunks[case["document"]])
@@ -190,4 +190,7 @@ if __name__ == "__main__":
             print(f"  search {marks[r['retrieval_pass']]}  answer {marks[r['answer_pass']]}   {r['id']}")
     if not s["complete"]:
         print(f"\nIncomplete: {s['not_run']} questions got no reply from the AI service.")
+        # Shown on the GitHub run page, so the reason is easy to find.
+        reason = next(r["error"] for r in s["cases"] if r["status"] == "not run")
+        print("::error::" + " ".join(reason.split()))
         sys.exit(2)
