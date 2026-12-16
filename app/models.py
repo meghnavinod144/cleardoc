@@ -80,4 +80,4 @@ class Chunk(Base):
     document_id: Mapped[str] = mapped_column(String(36), index=True)
     position: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(String)
-    embedding: Mapped[str] = mapped_column(String)  # JSON list of floats
+    embedding: Mapped[str] = mapped_column(String)  # JSON: {"embedder": name, "vector": [floats]}

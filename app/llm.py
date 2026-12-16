@@ -16,6 +16,51 @@ import time
 import urllib.error
 import urllib.request
 
+# Busy or over the free limit: worth waiting and asking again.
+BUSY = {429, 500, 502, 503, 504}
+
+
+def retry_waits() -> list[float]:
+    """Seconds to wait before each new try.
+
+    A person waiting for an answer gets short waits. The eval runner sets
+    CLEARDOC_RETRY_WAITS to longer ones, because it can afford patience.
+    """
+    raw = os.environ.get("CLEARDOC_RETRY_WAITS", "2,6")
+    return [float(w) for w in raw.split(",") if w.strip()]
+
+
+class ProviderError(RuntimeError):
+    """The AI service could not do the work. `code` is its HTTP status,
+    or None when the network failed."""
+
+    def __init__(self, message: str, code: int | None = None):
+        super().__init__(message)
+        self.code = code
+
+
+def post_json(url: str, payload: dict, headers: dict, timeout: int = 60) -> dict:
+    """POST JSON and read JSON back, waiting politely when the service is busy."""
+    waits = retry_waits()
+    for attempt in range(len(waits) + 1):
+        request = urllib.request.Request(
+            url, data=json.dumps(payload).encode(),
+            headers={**headers, "content-type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode(errors="replace")[:300]
+            failure = ProviderError(f"HTTP {error.code}: {detail}", error.code)
+            if error.code not in BUSY:
+                raise failure from error
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            failure = ProviderError(f"network problem: {error}")
+        if attempt < len(waits):
+            time.sleep(waits[attempt])
+    raise failure
+
 
 class AnthropicProvider:
     """Talks to the real Claude API over HTTPS.
@@ -38,17 +83,8 @@ class AnthropicProvider:
             "max_tokens": max_tokens,
             "messages": [{"role": "user", "content": prompt}],
         }
-        request = urllib.request.Request(
-            self.API_URL,
-            data=json.dumps(payload).encode(),
-            headers={
-                "x-api-key": self.api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=60) as response:
-            body = json.load(response)
+        body = post_json(self.API_URL, payload, {
+            "x-api-key": self.api_key, "anthropic-version": "2023-06-01"})
         return body["content"][0]["text"]
 
 
@@ -85,48 +121,27 @@ class GeminiProvider:
         return (preferred or usable)[0]
 
     def complete(self, prompt: str, max_tokens: int = 2048) -> str:
-        # thinkingBudget 0 asks newer Gemini models to answer directly
-        # instead of "thinking" first — extraction and grounded Q&A don't
-        # need deliberation, and it cuts latency dramatically.
-        generation_config = {"maxOutputTokens": max_tokens,
-                             "thinkingConfig": {"thinkingBudget": 0}}
-
-        def call(model: str, config: dict) -> dict:
-            payload = {"contents": [{"parts": [{"text": prompt}]}],
-                       "generationConfig": config}
-            request = urllib.request.Request(
-                self.API_URL.format(model=model),
-                data=json.dumps(payload).encode(),
-                headers={"x-goog-api-key": self.api_key,
-                         "content-type": "application/json"},
+        def call(config: dict) -> dict:
+            return post_json(
+                self.API_URL.format(model=self.model),
+                {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": config},
+                {"x-goog-api-key": self.api_key},
+                timeout=120,  # free-tier requests can queue
             )
-            # 120s: free-tier requests can queue behind rate limits.
-            with urllib.request.urlopen(request, timeout=120) as response:
-                return json.load(response)
 
-        def attempt(config: dict) -> dict:
-            try:
-                return call(self.model, config)
-            except urllib.error.HTTPError as error:
-                if error.code == 404:  # model unknown → discover, retry once
-                    self.model = self._discover_model()
-                    return call(self.model, config)
-                if error.code == 429:  # rate limited → wait politely, retry once
-                    time.sleep(35)
-                    return call(self.model, config)
-                detail = error.read().decode(errors="replace")[:300]
-                raise RuntimeError(f"Gemini HTTP {error.code}: {detail}") from error
-
+        # thinkingBudget 0 asks the model to answer directly instead of
+        # "thinking" first: extraction and grounded Q&A don't need it.
+        config = {"maxOutputTokens": max_tokens, "thinkingConfig": {"thinkingBudget": 0}}
         try:
-            body = attempt(generation_config)
-        except RuntimeError as error:
-            # Older models reject thinkingConfig → retry plain once.
-            if "thinking" in str(error).lower():
-                body = attempt({"maxOutputTokens": max_tokens})
+            body = call(config)
+        except ProviderError as error:
+            if error.code == 404:  # model unknown: find one this key can use
+                self.model = self._discover_model()
+                body = call(config)
+            elif error.code == 400 and "thinking" in str(error).lower():
+                body = call({"maxOutputTokens": max_tokens})
             else:
                 raise
-        except (urllib.error.URLError, TimeoutError, OSError):
-            body = attempt(generation_config)  # one retry on timeout/network
 
         # Tolerant reply parsing: thinking models may return several parts.
         parts = body["candidates"][0]["content"].get("parts", [])

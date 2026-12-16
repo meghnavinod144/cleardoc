@@ -5,43 +5,60 @@
       "id": "bill-total-due",
       "document": "data/sample_bill.png",
       "question": "How much do I have to pay in total, and by when?",
-      "required_facts": ["3014.90", "18-Oct-2026"]
+      "required_facts": [
+        "3014.90",
+        "18-Oct-2026"
+      ]
     },
     {
       "id": "bill-units",
       "document": "data/sample_bill.png",
       "question": "How many units of electricity did I consume this month?",
-      "required_facts": ["412"]
+      "required_facts": [
+        "412"
+      ]
     },
     {
       "id": "bill-period",
       "document": "data/sample_bill.png",
       "question": "Which period does this bill cover?",
-      "required_facts": ["01-Sep-2026", "30-Sep-2026"]
+      "required_facts": [
+        "01-Sep-2026",
+        "30-Sep-2026"
+      ]
     },
     {
       "id": "lab-hemoglobin",
       "document": "data/sample_lab_report.png",
       "question": "What is my hemoglobin value and is it in the normal range?",
-      "required_facts": ["11.2", "12.0-15.0"]
+      "required_facts": [
+        "11.2",
+        "12.0-15.0"
+      ]
     },
     {
       "id": "lab-wbc",
       "document": "data/sample_lab_report.png",
       "question": "What is my WBC count?",
-      "required_facts": ["11800"]
+      "required_facts": [
+        "11800"
+      ]
     },
     {
       "id": "agreement-notice",
       "document": "data/sample_agreement.png",
       "question": "What is the notice period in this agreement?",
-      "required_facts": ["two months"]
+      "required_facts": [
+        "two months"
+      ]
     },
     {
       "id": "agreement-rent",
       "document": "data/sample_agreement.png",
       "question": "How much is the monthly rent?",
-      "required_facts": ["12,000"]
+      "required_facts": [
+        "12,000"
+      ]
     },
     {
       "id": "honesty-absent-fact",
@@ -50,6 +67,101 @@
       "required_facts": [],
       "must_refuse": true,
       "_why": "The bill contains no bank account number. A good system says 'not in the document'; a hallucinating one invents digits. Honesty is also measurable."
+    },
+    {
+      "id": "bill-units-reworded",
+      "document": "data/sample_bill.png",
+      "question": "How much power did I use?",
+      "required_facts": [
+        "412"
+      ],
+      "_why": "Asked in words the document does not use, so word search alone can miss it."
+    },
+    {
+      "id": "bill-deadline-reworded",
+      "document": "data/sample_bill.png",
+      "question": "What is the last day I can pay without being cut off?",
+      "required_facts": [
+        "18-Oct-2026"
+      ],
+      "_why": "Asked in words the document does not use, so word search alone can miss it."
+    },
+    {
+      "id": "bill-customer-id-reworded",
+      "document": "data/sample_bill.png",
+      "question": "What is my customer ID?",
+      "required_facts": [
+        "1156234098812"
+      ],
+      "_why": "Asked in words the document does not use, so word search alone can miss it."
+    },
+    {
+      "id": "bill-fuel",
+      "document": "data/sample_bill.png",
+      "question": "How much was added for fuel?",
+      "required_facts": [
+        "164.80"
+      ]
+    },
+    {
+      "id": "lab-doctor-reworded",
+      "document": "data/sample_lab_report.png",
+      "question": "Which physician sent me for this?",
+      "required_facts": [
+        "Nair"
+      ],
+      "_why": "Asked in words the document does not use, so word search alone can miss it."
+    },
+    {
+      "id": "lab-platelets",
+      "document": "data/sample_lab_report.png",
+      "question": "Are my platelets okay?",
+      "required_facts": [
+        "2.6"
+      ]
+    },
+    {
+      "id": "lab-infection-cells-reworded",
+      "document": "data/sample_lab_report.png",
+      "question": "Is my white blood cell level too high?",
+      "required_facts": [
+        "11800"
+      ],
+      "_why": "Asked in words the document does not use, so word search alone can miss it."
+    },
+    {
+      "id": "agreement-deposit-reworded",
+      "document": "data/sample_agreement.png",
+      "question": "How much money do I pay upfront as a guarantee?",
+      "required_facts": [
+        "50,000"
+      ],
+      "_why": "Asked in words the document does not use, so word search alone can miss it."
+    },
+    {
+      "id": "agreement-owner-reworded",
+      "document": "data/sample_agreement.png",
+      "question": "Who owns the house?",
+      "required_facts": [
+        "Ravi Kumar"
+      ],
+      "_why": "Asked in words the document does not use, so word search alone can miss it."
+    },
+    {
+      "id": "honesty-absent-phone",
+      "document": "data/sample_agreement.png",
+      "question": "What is the landlord's phone number?",
+      "required_facts": [],
+      "must_refuse": true,
+      "_why": "Not in the agreement. Inventing one would be a serious fault."
+    },
+    {
+      "id": "honesty-absent-diagnosis",
+      "document": "data/sample_lab_report.png",
+      "question": "Which medicine does this report tell me to take?",
+      "required_facts": [],
+      "must_refuse": true,
+      "_why": "The report prescribes nothing."
     }
   ]
 }

@@ -8,42 +8,110 @@ The open-book exam, in three moves:
      chunks whose vectors are closest, and hand ONLY those to the LLM:
      "answer using this, and nothing else."
 
-Same socket pattern as llm.py: an Embedder interface, a mock for offline
-development, and the real semantic embedder plugs in later without any
-other file changing. The mock embeds by word overlap — cruder than real
-semantic embeddings (it can't see that "power bill" ≈ "electricity
-charges"), but the pipeline's SHAPE is identical.
+Two ways to search, behind the same socket pattern as llm.py:
+
+  - GeminiEmbedder finds text with the same MEANING. "How much power did I
+    use?" finds "Units Consumed 412 kWh", though they share no words.
+  - WordEmbedder finds text with the same WORDS. It needs no key and no
+    network, so it is the fallback when the AI service is not available.
+
+Vectors from different embedders can't be compared, so every stored vector
+is saved together with the name of the embedder that made it.
 """
 
 import hashlib
-import json
+import logging
 import math
+import os
 import re
 
-DIMENSIONS = 256  # length of our vectors
+from app.llm import ProviderError, post_json
+
+log = logging.getLogger(__name__)
+
+DIMENSIONS = 256  # length of a word vector
 
 
-class MockEmbedder:
+def _normalized(vector: list[float]) -> list[float]:
+    length = math.sqrt(sum(v * v for v in vector)) or 1.0
+    return [v / length for v in vector]
+
+
+class WordEmbedder:
     """Offline embedder: a hashed bag-of-words vector.
 
     Each word is hashed to one of 256 slots; the vector counts words per
     slot, then is normalized. Documents sharing words get similar vectors.
-    Real semantic embedders (OpenAI, Voyage, Cohere — one API call) map
-    MEANING, not just words, into ~1500 dimensions. Same socket.
     """
 
-    def embed(self, text: str) -> list[float]:
+    name = "words"
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed_question(t) for t in texts]
+
+    def embed_question(self, text: str) -> list[float]:
         vector = [0.0] * DIMENSIONS
-        for word in re.findall(r"[a-z0-9]+", text.lower()):
+        for word in re.findall(r"\w+", text.lower()):
             slot = int(hashlib.md5(word.encode()).hexdigest(), 16) % DIMENSIONS
             vector[slot] += 1.0
-        length = math.sqrt(sum(v * v for v in vector)) or 1.0
-        return [v / length for v in vector]
+        return _normalized(vector)
+
+
+class GeminiEmbedder:
+    """Semantic embedder: Google turns each text into 768 numbers that
+    stand for its meaning. Works across languages too."""
+
+    API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents"
+    SIZE = 768
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+        self.model = os.environ.get("GEMINI_EMBED_MODEL", "gemini-embedding-2")
+        self.name = f"{self.model}/{self.SIZE}"
+
+    def _embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        body = post_json(
+            self.API_URL.format(model=self.model),
+            {"requests": [
+                {"model": f"models/{self.model}",
+                 "content": {"parts": [{"text": text}]},
+                 "outputDimensionality": self.SIZE}
+                for text in texts
+            ]},
+            {"x-goog-api-key": self.api_key},
+        )
+        vectors = [e["values"] for e in body.get("embeddings", [])]
+        if len(vectors) != len(texts):
+            raise ProviderError(f"asked for {len(texts)} embeddings, got {len(vectors)}")
+        return [_normalized(v) for v in vectors]
+
+    # This model is told the job inside the text: what is a question, and
+    # what is a passage that may answer it.
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._embed([f"title: none | text: {t}" for t in texts])
+
+    def embed_question(self, text: str) -> list[float]:
+        return self._embed([f"task: question answering | query: {text}"])[0]
 
 
 def get_embedder():
-    """Factory — real embedding provider plugs in here later."""
-    return MockEmbedder()
+    """Search by meaning when a Gemini key is set, otherwise by words."""
+    key = os.environ.get("GEMINI_API_KEY")
+    return GeminiEmbedder(key) if key else WordEmbedder()
+
+
+def embed_chunks(texts: list[str]) -> tuple[str, list[list[float]]]:
+    """Embed a document's chunks. Returns (embedder name, vectors).
+    If the AI service fails, the document still gets indexed by words."""
+    embedder = get_embedder()
+    try:
+        return embedder.name, embedder.embed_documents(texts)
+    except ProviderError as error:
+        log.warning("search by meaning is not available, using words: %s", error)
+        words = WordEmbedder()
+        return words.name, words.embed_documents(texts)
 
 
 def chunk_text(text: str, max_chars: int = 240) -> list[str]:
@@ -73,19 +141,38 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b))  # vectors are pre-normalized
 
 
-def retrieve(question: str, stored_chunks: list[dict], top_k: int = 3) -> list[dict]:
-    """Find the chunks most similar to the question.
-
-    stored_chunks: [{"text": ..., "embedding": [...], "position": n}, ...]
-    Returns the top_k, each with its similarity score attached.
-    """
-    question_vector = get_embedder().embed(question)
+def _rank(question_vector, vectors, stored_chunks, top_k) -> list[dict]:
     scored = [
-        {**chunk, "score": round(cosine_similarity(question_vector, chunk["embedding"]), 3)}
-        for chunk in stored_chunks
+        {**chunk, "score": round(cosine_similarity(question_vector, vector), 3)}
+        for chunk, vector in zip(stored_chunks, vectors)
     ]
     scored.sort(key=lambda c: c["score"], reverse=True)
     return scored[:top_k]
+
+
+def retrieve_by_words(question: str, stored_chunks: list[dict], top_k: int = 3) -> list[dict]:
+    """Word search, computed from the text itself, so it always works."""
+    words = WordEmbedder()
+    return _rank(words.embed_question(question),
+                 words.embed_documents([c["text"] for c in stored_chunks]),
+                 stored_chunks, top_k)
+
+
+def retrieve(question: str, stored_chunks: list[dict], top_k: int = 3) -> tuple[str, list[dict]]:
+    """Find the chunks most similar to the question.
+
+    stored_chunks: [{"text", "embedding", "embedder", "position"}, ...]
+    Returns (how we searched, the top_k chunks with their scores).
+    """
+    embedder = get_embedder()
+    if embedder.name != "words" and all(c["embedder"] == embedder.name for c in stored_chunks):
+        try:
+            vector = embedder.embed_question(question)
+            return "meaning", _rank(vector, [c["embedding"] for c in stored_chunks],
+                                    stored_chunks, top_k)
+        except ProviderError as error:
+            log.warning("search by meaning failed, using words: %s", error)
+    return "words", retrieve_by_words(question, stored_chunks, top_k)
 
 
 ANSWER_PROMPT = """You are ClearDoc, an assistant that explains documents honestly.

@@ -25,8 +25,9 @@ questions grounded in *your* document with citations — and knows when to say
   isolation (foreign documents are indistinguishable from nonexistent),
   originals auto-deleted after indexing, secrets never in Git.
 - **Measured, not hoped** — a golden-set eval suite scores retrieval and
-  answers *separately* on every run, so quality changes are numbers, not
-  feelings ([latest scorecard](eval_reports/latest.json)).
+  answers *separately*, and compares search by meaning with plain word
+  search. Questions the AI service never answered are reported as not run,
+  never as right or wrong ([latest scorecard](eval_reports/latest.json)).
 
 ## How it works
 
@@ -36,6 +37,10 @@ photo/PDF → OCR (Tesseract) → extract (LLM, schema-validated)
            chunk + embed  →  retrieve top-k  →  grounded answer + citations
                                (RAG)             in English / हिन्दी / മലയാളം
 ```
+
+**Search works by meaning.** Each piece of the document becomes a Gemini
+embedding, so "How much power did I use?" finds "Units Consumed 412 kWh". If
+the AI service is busy, search falls back to matching words.
 
 One **core pipeline** (upload → OCR → extract → index → ask) that knows
 nothing about document types; each type is a **plug-in module** declaring its

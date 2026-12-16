@@ -219,15 +219,15 @@ def index_document(document_id: str, db: Session = Depends(get_db),
     # Re-indexing? Clear old chunks so we never store duplicates.
     db.query(Chunk).filter(Chunk.document_id == document_id).delete()
 
-    embedder = rag.get_embedder()
     pieces = rag.chunk_text(doc.raw_text)
-    for position, piece in enumerate(pieces):
+    embedder_name, vectors = rag.embed_chunks(pieces)
+    for position, (piece, vector) in enumerate(zip(pieces, vectors)):
         db.add(Chunk(
             id=str(uuid.uuid4()),
             document_id=document_id,
             position=position,
             text=piece,
-            embedding=json.dumps(embedder.embed(piece)),
+            embedding=json.dumps({"embedder": embedder_name, "vector": vector}),
         ))
     doc.status = "ready"
 
@@ -271,12 +271,15 @@ def ask_question(document_id: str, body: AskRequest, db: Session = Depends(get_d
         raise HTTPException(status_code=409, detail=f"Index the document first (status: {doc.status}).")
 
     rows = db.query(Chunk).filter(Chunk.document_id == document_id).all()
-    stored = [
-        {"text": r.text, "embedding": json.loads(r.embedding), "position": r.position}
-        for r in rows
-    ]
+    stored = []
+    for r in rows:
+        saved = json.loads(r.embedding)
+        if isinstance(saved, list):  # saved before vectors carried a name
+            saved = {"embedder": "words", "vector": saved}
+        stored.append({"text": r.text, "position": r.position,
+                       "embedding": saved["vector"], "embedder": saved["embedder"]})
 
-    retrieved = rag.retrieve(body.question, stored, top_k=3)
+    search, retrieved = rag.retrieve(body.question, stored, top_k=3)
     prompt = rag.build_answer_prompt(body.question, retrieved, body.language)
     try:
         answer = llm.get_llm().complete(prompt)
@@ -287,6 +290,7 @@ def ask_question(document_id: str, body: AskRequest, db: Session = Depends(get_d
         "document_id": document_id,
         "question": body.question,
         "answer": answer,
+        "search": search,  # "meaning" or "words"
         # Citations: exactly which excerpts the answer is grounded in.
         "sources": [
             {"excerpt": c["position"], "score": c["score"], "text": c["text"]}

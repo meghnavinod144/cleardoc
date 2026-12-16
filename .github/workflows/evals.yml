@@ -10,6 +10,8 @@ name: Evals
 on:
   push:
     branches: [main]
+    # Only when answers could change: each run uses the free daily limit.
+    paths: ["app/**", "evals/**", "requirements.txt", ".github/workflows/evals.yml"]
   workflow_dispatch: {}   # also runnable by hand from the Actions tab
 
 permissions:
@@ -31,38 +33,6 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt httpx
 
-      - name: Provider diagnostics (statuses + Google's error bodies, never the key)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          mkdir -p eval_reports
-          {
-            echo "key length: ${#GEMINI_API_KEY}"
-            echo "--- v1beta/models, header auth ---"
-            curl -s -o /tmp/b1 -w 'status=%{http_code}\n' -H "x-goog-api-key: $GEMINI_API_KEY" https://generativelanguage.googleapis.com/v1beta/models
-            head -c 400 /tmp/b1; echo
-            echo "--- v1beta/models, query auth ---"
-            curl -s -o /tmp/b2 -w 'status=%{http_code}\n' "https://generativelanguage.googleapis.com/v1beta/models?key=$GEMINI_API_KEY"
-            head -c 400 /tmp/b2; echo
-            echo "--- v1/models, header auth ---"
-            curl -s -o /tmp/b3 -w 'status=%{http_code}\n' -H "x-goog-api-key: $GEMINI_API_KEY" https://generativelanguage.googleapis.com/v1/models
-            head -c 400 /tmp/b3; echo
-            echo "--- same call from python urllib (what the app uses) ---"
-            python3 evals/probe_gemini.py
-            echo "--- POST generateContent v1beta, header auth ---"
-            curl -s -o /tmp/p1 -w 'status=%{http_code}\n' -X POST \
-              -H "x-goog-api-key: $GEMINI_API_KEY" -H "Content-Type: application/json" \
-              -d '{"contents":[{"parts":[{"text":"Reply with exactly: OK"}]}]}' \
-              "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-            head -c 400 /tmp/p1; echo
-            echo "--- POST generateContent v1, header auth ---"
-            curl -s -o /tmp/p2 -w 'status=%{http_code}\n' -X POST \
-              -H "x-goog-api-key: $GEMINI_API_KEY" -H "Content-Type: application/json" \
-              -d '{"contents":[{"parts":[{"text":"Reply with exactly: OK"}]}]}' \
-              "https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent"
-            head -c 400 /tmp/p2; echo
-          } > eval_reports/diag.txt
-
       - name: Run the golden-set evals
         env:
           # The secret: set once in the repo settings, injected here.
@@ -71,6 +41,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python -m evals.run_evals
 
+      # Reached only after a complete run. If the AI service left questions
+      # unanswered, the step above fails and the last scorecard stays.
       - name: Publish the scorecard back to the repo
         run: |
           mkdir -p eval_reports
@@ -78,6 +50,6 @@ jobs:
           cat eval_reports/latest.json
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add eval_reports/latest.json eval_reports/diag.txt
+          git add eval_reports/latest.json
           git commit -m "Update eval scorecard [skip ci]" || echo "no change"
           git push
