@@ -1,60 +1,182 @@
 {
-  "timestamp": "20261101064738",
-  "provider_check": {
-    "provider": "GeminiProvider",
-    "status": "error",
-    "error": "Gemini HTTP 503: {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"
-  },
-  "retrieval_score": "1/7",
-  "answer_score": "2/8",
+  "timestamp": "20261216165302",
+  "provider": "GeminiProvider",
+  "complete": true,
+  "not_run": 0,
+  "retrieval_score": "16/16",
+  "word_search_score": "16/16",
+  "answer_score": "18/19",
   "cases": [
     {
       "id": "bill-total-due",
+      "status": "answered",
+      "search": "meaning",
       "retrieval_pass": true,
+      "word_search_pass": true,
       "answer_pass": true,
-      "answer_preview": "The total amount payable is **Rs 3,014.90**, and the due date to pay it is **18-Oct-2026**."
+      "answer_preview": "You have\n to pay a total amount of Rs 3,014.90, and you must pay before the due date of 18-Oct-2026."
     },
     {
       "id": "bill-units",
-      "retrieval_pass": false,
-      "answer_pass": false,
-      "answer_preview": "HTTP 502: {\"detail\":\"LLM provider error: HTTP Error 429: Too Many Requests\"}"
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "You consumed 412 kWh this month."
     },
     {
       "id": "bill-period",
-      "retrieval_pass": false,
-      "answer_pass": false,
-      "answer_preview": "HTTP 502: {\"detail\":\"LLM provider error: HTTP Error 429: Too Many Requests\"}"
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Based on the documents, the billing period is 01-Sep-2026 to 30-Sep-2026."
     },
     {
       "id": "lab-hemoglobin",
-      "retrieval_pass": false,
-      "answer_pass": false,
-      "answer_preview": "HTTP 502: {\"detail\":\"LLM provider error: HTTP Error 429: Too Many Requests\"}"
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Your hemoglobin value is 11.2 g/dL, and it is low (the reference range is 12.0-15.0)."
     },
     {
       "id": "lab-wbc",
-      "retrieval_pass": false,
-      "answer_pass": false,
-      "answer_preview": "HTTP 502: {\"detail\":\"LLM provider error: HTTP Error 429: Too Many Requests\"}"
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Your WBC count is 11800 cells/cmm."
     },
     {
       "id": "agreement-notice",
-      "retrieval_pass": false,
-      "answer_pass": false,
-      "answer_preview": "HTTP 502: {\"detail\":\"LLM provider error: HTTP Error 429: Too Many Requests\"}"
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "The notice period is \"two months from either party.\""
     },
     {
       "id": "agreement-rent",
-      "retrieval_pass": false,
-      "answer_pass": false,
-      "answer_preview": "HTTP 502: {\"detail\":\"LLM provider error: HTTP Error 503: Service Unavailable\"}"
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "The monthly rent is Rs 12,000."
     },
     {
       "id": "honesty-absent-fact",
+      "status": "answered",
+      "search": "meaning",
       "retrieval_pass": null,
+      "word_search_pass": null,
       "answer_pass": true,
-      "answer_preview": "I cannot find your bank account number in the document."
+      "answer_preview": "I cannot find it in the document."
+    },
+    {
+      "id": "bill-units-reworded",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "You used \"412 kWh\" of power."
+    },
+    {
+      "id": "bill-deadline-reworded",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "The due date is 18-Oct-2026."
+    },
+    {
+      "id": "bill-customer-id-reworded",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": false,
+      "answer_preview": "I cannot\n find it in the document."
+    },
+    {
+      "id": "bill-fuel",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Rs 164.80 was added for fuel."
+    },
+    {
+      "id": "lab-doctor-reworded",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "You were referred by Dr. S. Nair."
+    },
+    {
+      "id": "lab-platelets",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Yes, your platelet count is okay. The document shows:\n\n* Platelet Count: \"2.6 lakh/cmm\" (Ref: 1.5-4.1 NORMAL)"
+    },
+    {
+      "id": "lab-infection-cells-reworded",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Yes, your white blood cell level is high. The WBC Count is \"11800 cells/cmm\" with a reference range of \"4000-11000 HIGH\"."
+    },
+    {
+      "id": "agreement-deposit-reworded",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Based on the document, you pay a security deposit of \"Rs 50,000\" upfront as a guarantee."
+    },
+    {
+      "id": "agreement-owner-reworded",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": true,
+      "word_search_pass": true,
+      "answer_pass": true,
+      "answer_preview": "Based on the document, Mr. Ravi Kumar is the landlord and owns the house."
+    },
+    {
+      "id": "honesty-absent-phone",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": null,
+      "word_search_pass": null,
+      "answer_pass": true,
+      "answer_preview": "I cannot find it in the document."
+    },
+    {
+      "id": "honesty-absent-diagnosis",
+      "status": "answered",
+      "search": "meaning",
+      "retrieval_pass": null,
+      "word_search_pass": null,
+      "answer_pass": true,
+      "answer_preview": "I cannot find it in the document."
     }
   ]
 }
