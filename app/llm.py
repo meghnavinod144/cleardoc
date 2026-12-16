@@ -142,7 +142,7 @@ class GeminiProvider:
             if error.code == 404:  # model unknown: find one this key can use
                 self.model = self._discover_model()
                 body = call(config)
-            elif error.code == 400 and "thinking" in str(error).lower():
+            elif error.code == 400:  # some models refuse thinkingBudget 0
                 body = call({"maxOutputTokens": max_tokens})
             else:
                 raise

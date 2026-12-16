@@ -108,3 +108,17 @@ def test_a_real_refusal_is_not_repeated(google):
 def test_word_search_reads_malayalam():
     chunks = [{"text": "വാടക 12,000", "position": 0}, {"text": "കാലാവധി രണ്ടു മാസം", "position": 1}]
     assert rag.retrieve_by_words("വാടക എത്ര?", chunks, top_k=1)[0]["position"] == 0
+
+
+def test_model_that_refuses_the_thinking_setting_is_asked_without_it(monkeypatch):
+    sent = []
+
+    def fake(url, payload, headers, timeout=60):
+        sent.append(payload["generationConfig"])
+        if "thinkingConfig" in payload["generationConfig"]:
+            raise llm.ProviderError("HTTP 400: Request contains an invalid argument.", 400)
+        return {"candidates": [{"content": {"parts": [{"text": "412 kWh"}]}}]}
+
+    monkeypatch.setattr(llm, "post_json", fake)
+    assert llm.GeminiProvider("test").complete("How many units?") == "412 kWh"
+    assert len(sent) == 2
